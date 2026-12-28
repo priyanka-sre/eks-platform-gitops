@@ -1,0 +1,91 @@
+# Deploys this repository to a temporary kind cluster (not EKS) and records the result.
+# Argo CD reads the applications from the main branch.
+name: kind end-to-end
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/kind-e2e.yml
+      - .github/scripts/**
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/setup-helm@v5
+      - uses: helm/kind-action@v1.15.2
+        with:
+          version: v0.33.0
+
+      - name: Install Argo CD and the root application
+        run: |
+          # Self-heal is off here so the kind-only setting below is not reverted.
+          sed -i 's/selfHeal: true/selfHeal: false/' bootstrap/root-app.yaml
+          echo y | ./bootstrap/install.sh
+
+      - name: Apply the one kind-only setting
+        run: |
+          for i in $(seq 60); do
+            kubectl -n argocd get application metrics-server >/dev/null 2>&1 && break
+            sleep 5
+          done
+          # kind kubelets use self-signed certificates; EKS does not need this.
+          kubectl -n argocd patch application metrics-server --type merge \
+            -p '{"spec":{"source":{"helm":{"parameters":[{"name":"args[0]","value":"--kubelet-insecure-tls"}]}}}}'
+
+      - name: Wait until every application is Synced and Healthy
+        run: |
+          expected="hello metrics-server monitoring root"
+          for i in $(seq 90); do
+            ready=0
+            for app in $expected; do
+              state=$(kubectl -n argocd get application "$app" \
+                -o jsonpath='{.status.sync.status}/{.status.health.status}' 2>/dev/null || true)
+              [[ "$state" == "Synced/Healthy" ]] && ready=$((ready + 1))
+            done
+            [[ $ready -eq 4 ]] && exit 0
+            sleep 10
+          done
+          echo "Applications did not become healthy"
+          exit 1
+
+      - name: Record cluster state
+        if: always()
+        run: |
+          mkdir -p evidence
+          {
+            echo "kind cluster in GitHub Actions, run $GITHUB_RUN_ID, commit $GITHUB_SHA"
+            kubectl -n argocd get applications
+            kubectl get pods -A
+            kubectl -n svc-hello get deploy,svc,hpa,pdb
+          } | tee evidence/cluster-state.txt
+          kubectl -n argocd get applications -o jsonpath='{range .items[*]}{.metadata.name}{": "}{.status.conditions}{" "}{.status.operationState.message}{"\n"}{end}'
+
+      - uses: actions/setup-python@v7
+        if: always()
+        with:
+          python-version: "3.13"
+
+      - name: Screenshot Argo CD
+        if: always()
+        run: |
+          pip install -q playwright
+          playwright install --with-deps chromium
+          kubectl -n argocd port-forward svc/argocd-server 8080:443 >/dev/null &
+          sleep 5
+          ARGOCD_PASSWORD=$(kubectl -n argocd get secret argocd-initial-admin-secret \
+            -o jsonpath='{.data.password}' | base64 -d)
+          echo "::add-mask::$ARGOCD_PASSWORD"
+          ARGOCD_PASSWORD="$ARGOCD_PASSWORD" python .github/scripts/screenshot.py
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: evidence
+          path: evidence/
