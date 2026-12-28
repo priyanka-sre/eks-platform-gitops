@@ -12,6 +12,6 @@ helm upgrade --install argocd argo-cd \
   --version 10.20.14 \
   --namespace argocd --create-namespace \
   --values argocd-values.yaml \
-  --wait
+  --wait --timeout 10m
 
 kubectl apply -f root-app.yaml
