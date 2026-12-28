@@ -3,7 +3,7 @@
 Argo CD manifests for the cluster built by
 [eks-platform-infra](https://github.com/priyanka-sre/eks-platform-infra).
 
-**Status:** checked in CI by linting, rendering and schema validation. It has not been run on an EKS cluster.
+**Status:** checked in CI, and deployed to a temporary `kind` cluster in GitHub Actions. It has not been run on an EKS cluster.
 
 ## How it works
 
@@ -17,6 +17,20 @@ flowchart LR
   set -->|one per folder| svc[services/*]
   chart[charts/golden-service] --> svc
 ```
+
+## Test run on kind
+
+These come from [a GitHub Actions run](https://github.com/priyanka-sre/eks-platform-gitops/actions/runs/52340855107)
+on a temporary `kind` cluster, **not EKS**. The full output is in
+[cluster-state.txt](docs/evidence/cluster-state.txt).
+
+![Argo CD showing four applications synced and healthy](docs/evidence/argocd-applications.png)
+
+![Resource tree of the hello service](docs/evidence/argocd-hello.png)
+
+The run differs from EKS in two ways: metrics-server skips kubelet certificate checks,
+and Argo CD self-heal is off so that this one setting is not reverted.
+Run it again from the Actions tab with the `kind end-to-end` workflow.
 
 ## Add a service
 
