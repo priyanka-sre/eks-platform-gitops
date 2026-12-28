@@ -1,0 +1,3 @@
+# Dev settings: no ingress, reach the UI with kubectl port-forward.
+dex:
+  enabled: false

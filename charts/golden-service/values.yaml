@@ -1,0 +1,24 @@
+image:
+  repository: ""
+  tag: ""
+
+port: 8080
+healthPath: /
+runAsUser: 10001
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 128Mi
+
+autoscaling:
+  minReplicas: 2
+  maxReplicas: 4
+  targetCPUUtilizationPercentage: 70
+
+# Turn on when the service exposes Prometheus metrics.
+metrics:
+  enabled: false
+  path: /metrics

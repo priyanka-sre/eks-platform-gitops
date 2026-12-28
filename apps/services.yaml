@@ -1,0 +1,37 @@
+# Golden path: every folder under services/ becomes a deployed application.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: services
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - git:
+        repoURL: https://github.com/priyanka-sre/eks-platform-gitops.git
+        revision: main
+        directories:
+          - path: services/*
+  template:
+    metadata:
+      name: "{{.path.basename}}"
+    spec:
+      project: services
+      source:
+        repoURL: https://github.com/priyanka-sre/eks-platform-gitops.git
+        targetRevision: main
+        path: charts/golden-service
+        helm:
+          releaseName: "{{.path.basename}}"
+          valueFiles:
+            - "../../{{.path.path}}/values.yaml"
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: "svc-{{.path.basename}}"
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
