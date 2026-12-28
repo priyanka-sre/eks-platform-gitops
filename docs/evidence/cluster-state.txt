@@ -1,0 +1,44 @@
+kind cluster in GitHub Actions, run 52340855107, commit f4fa8ce549e4fd7534151de608a9dcbb6d3f9c2c
+NAME             SYNC STATUS   HEALTH STATUS
+hello            Synced        Healthy
+metrics-server   Synced        Healthy
+monitoring       Synced        Healthy
+root             Synced        Healthy
+NAMESPACE            NAME                                                     READY   STATUS      RESTARTS   AGE
+argocd               argocd-application-controller-0                          1/1     Running     0          2m13s
+argocd               argocd-applicationset-controller-55c685987f-76tp6        1/1     Running     0          2m14s
+argocd               argocd-notifications-controller-5cc898df9-x2lcd          1/1     Running     0          2m14s
+argocd               argocd-redis-77f6d966dc-hwl5v                            1/1     Running     0          2m14s
+argocd               argocd-repo-server-77d9645885-5hbrp                      1/1     Running     0          2m14s
+argocd               argocd-server-64cfd6598-mjz8d                            1/1     Running     0          2m14s
+kube-system          coredns-559f6c778d-f9884                                 1/1     Running     0          2m40s
+kube-system          coredns-559f6c778d-xqbsj                                 1/1     Running     0          2m40s
+kube-system          etcd-chart-testing-control-plane                         1/1     Running     0          2m48s
+kube-system          kindnet-s4lnp                                            1/1     Running     0          2m41s
+kube-system          kube-apiserver-chart-testing-control-plane               1/1     Running     0          2m47s
+kube-system          kube-controller-manager-chart-testing-control-plane      1/1     Running     0          2m47s
+kube-system          kube-proxy-86bk4                                         1/1     Running     0          2m41s
+kube-system          kube-scheduler-chart-testing-control-plane               1/1     Running     0          2m47s
+kube-system          metrics-server-995d47bd7-vngnz                           1/1     Running     0          113s
+local-path-storage   local-path-provisioner-75f7fc7dc5-khktr                  1/1     Running     0          2m40s
+monitoring           alertmanager-monitoring-kube-prometheus-alertmanager-0   2/2     Running     0          84s
+monitoring           monitoring-grafana-857fc8f44-vnnrb                       3/3     Running     0          21s
+monitoring           monitoring-kube-prometheus-admission-create-92mxq        0/1     Completed   0          32s
+monitoring           monitoring-kube-prometheus-admission-patch-bhh6g         0/1     Completed   0          8s
+monitoring           monitoring-kube-prometheus-operator-664d7698b8-vxhmp     1/1     Running     0          93s
+monitoring           monitoring-kube-state-metrics-ff7ff689b-tj5k7            1/1     Running     0          93s
+monitoring           monitoring-prometheus-node-exporter-cbzwm                1/1     Running     0          93s
+monitoring           prometheus-monitoring-kube-prometheus-prometheus-0       2/2     Running     0          83s
+svc-hello            hello-7c845c85f8-blsn6                                   1/1     Running     0          115s
+svc-hello            hello-7c845c85f8-d4djl                                   1/1     Running     0          115s
+NAME                    READY   UP-TO-DATE   AVAILABLE   AGE
+deployment.apps/hello   2/2     2            2           115s
+
+NAME            TYPE        CLUSTER-IP     EXTERNAL-IP   PORT(S)   AGE
+service/hello   ClusterIP   10.96.148.20   <none>        80/TCP    115s
+
+NAME                                        REFERENCE          TARGETS       MINPODS   MAXPODS   REPLICAS   AGE
+horizontalpodautoscaler.autoscaling/hello   Deployment/hello   cpu: 2%/70%   2         4         2          115s
+
+NAME                               MIN AVAILABLE   MAX UNAVAILABLE   ALLOWED DISRUPTIONS   AGE
+poddisruptionbudget.policy/hello   N/A             1                 1                     115s
