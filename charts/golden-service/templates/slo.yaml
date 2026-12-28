@@ -1,0 +1,45 @@
+{{- if .Values.slo.enabled }}
+{{- $name := .Release.Name }}
+{{- $selector := printf "service=~\"%s-%s-.*@kubernetes\"" .Release.Namespace $name }}
+{{- $budget := divf (subf 100 .Values.slo.objective) 100 }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ $name }}-slo
+  labels:
+    {{- include "golden-service.labels" . | nindent 4 }}
+spec:
+  groups:
+    - name: {{ $name }}-slo-ratios
+      interval: 30s
+      rules:
+        {{- range $w := list "5m" "30m" "1h" "6h" }}
+        - record: slo:error_ratio:rate{{ $w }}
+          expr: |
+            (sum(rate(traefik_service_requests_total{ {{ $selector }}, code=~"5.."}[{{ $w }}])) or vector(0))
+            / sum(rate(traefik_service_requests_total{ {{ $selector }} }[{{ $w }}]))
+          labels:
+            slo_service: {{ $name }}
+        {{- end }}
+    - name: {{ $name }}-slo-alerts
+      interval: 30s
+      rules:
+        - alert: ErrorBudgetFastBurn
+          expr: |
+            slo:error_ratio:rate1h{slo_service="{{ $name }}"} > (14.4 * {{ $budget }})
+            and slo:error_ratio:rate5m{slo_service="{{ $name }}"} > (14.4 * {{ $budget }})
+          for: 2m
+          labels:
+            severity: page
+          annotations:
+            summary: "{{ $name }} is burning its error budget fast"
+        - alert: ErrorBudgetSlowBurn
+          expr: |
+            slo:error_ratio:rate6h{slo_service="{{ $name }}"} > (6 * {{ $budget }})
+            and slo:error_ratio:rate30m{slo_service="{{ $name }}"} > (6 * {{ $budget }})
+          for: 15m
+          labels:
+            severity: ticket
+          annotations:
+            summary: "{{ $name }} is burning its error budget steadily"
+{{- end }}

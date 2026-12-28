@@ -1,5 +1,12 @@
 # Sample service. Copy this folder to add your own.
 image:
-  repository: nginxinc/nginx-unprivileged
-  tag: 1.29-alpine
+  repository: ghcr.io/priyanka-sre/hello
+  tag: 1.0.0
 runAsUser: 101
+ingress:
+  enabled: true
+  host: hello.platform.internal
+slo:
+  enabled: true
+secrets:
+  - API_TOKEN

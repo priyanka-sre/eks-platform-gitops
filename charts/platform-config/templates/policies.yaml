@@ -1,0 +1,65 @@
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: tenant-pod-baseline
+spec:
+  validationActions: [Deny]
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        platform/tenant: "true"
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  validations:
+    - expression: >-
+        object.spec.containers.all(c, c.image.startsWith('{{ .Values.registry }}'))
+      message: images must come from {{ .Values.registry }}
+    - expression: >-
+        object.spec.?securityContext.?runAsNonRoot.orValue(false)
+      message: pods must set runAsNonRoot
+    - expression: >-
+        object.spec.containers.all(c,
+        c.?securityContext.?allowPrivilegeEscalation.orValue(true) == false &&
+        c.?securityContext.?readOnlyRootFilesystem.orValue(false) &&
+        c.?resources.?limits.?memory.hasValue())
+      message: containers need no privilege escalation, a read-only filesystem and a memory limit
+---
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: tenant-signed-images
+spec:
+  validationActions: [Deny]
+  webhookConfiguration:
+    timeoutSeconds: 30
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        platform/tenant: "true"
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  matchImageReferences:
+    - glob: {{ .Values.registry }}*
+  validationConfigurations:
+    # Leave the image field alone so Argo CD sees no drift.
+    mutateDigest: false
+    verifyDigest: false
+  attestors:
+    - name: ci
+      cosign:
+        keyless:
+          identities:
+            - issuer: https://token.actions.githubusercontent.com
+              subject: https://github.com/{{ .Values.repository }}/.github/workflows/image.yml@{{ .Values.signerRef }}
+        ctlog:
+          url: https://rekor.sigstore.dev
+  validations:
+    - expression: >-
+        images.containers.map(image, verifyImageSignatures(image, [attestors.ci])).all(n, n > 0)
+      message: image is not signed by the image workflow

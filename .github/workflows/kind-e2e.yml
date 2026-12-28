@@ -1,19 +1,24 @@
-# Deploys this repository to a temporary kind cluster (not EKS) and records the result.
-# Argo CD reads the applications from the main branch.
+# Deploys this branch to a temporary kind cluster (not EKS) and tests the platform features.
 name: kind end-to-end
 
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - .github/workflows/kind-e2e.yml
-      - .github/scripts/**
+  push:
+    branches: [feature/**]
 
 permissions:
   contents: read
 
 jobs:
+  image:
+    uses: ./.github/workflows/image.yml
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+
   deploy:
+    needs: image
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -23,69 +28,96 @@ jobs:
         with:
           version: v0.33.0
 
-      - name: Install Argo CD and the root application
+      - name: Install Argo CD and point it at this branch
         run: |
-          # Self-heal is off here so the kind-only setting below is not reverted.
-          sed -i 's/selfHeal: true/selfHeal: false/' bootstrap/root-app.yaml
+          sed -i "s#revision: main#revision: $GITHUB_REF_NAME\n        kind: true\n        signerRef: $GITHUB_REF#" bootstrap/root-app.yaml
+          sed -i "s#targetRevision: main#targetRevision: $GITHUB_REF_NAME#" bootstrap/root-app.yaml
+          cat bootstrap/root-app.yaml
           echo y | ./bootstrap/install.sh
-
-      - name: Apply the one kind-only setting
-        run: |
-          for i in $(seq 60); do
-            kubectl -n argocd get application metrics-server >/dev/null 2>&1 && break
-            sleep 5
-          done
-          # kind kubelets use self-signed certificates; EKS does not need this.
-          kubectl -n argocd patch application metrics-server --type merge \
-            -p '{"spec":{"source":{"helm":{"parameters":[{"name":"args[0]","value":"--kubelet-insecure-tls"}]}}}}'
 
       - name: Wait until every application is Synced and Healthy
         run: |
-          expected="hello metrics-server monitoring root"
-          for i in $(seq 90); do
-            ready=0
-            for app in $expected; do
+          apps="root metrics-server monitoring cert-manager external-secrets traefik kyverno platform-config hello"
+          for i in $(seq 120); do
+            waiting=""
+            for app in $apps; do
               state=$(kubectl -n argocd get application "$app" \
                 -o jsonpath='{.status.sync.status}/{.status.health.status}' 2>/dev/null || true)
-              [[ "$state" == "Synced/Healthy" ]] && ready=$((ready + 1))
+              [[ "$state" == "Synced/Healthy" ]] || waiting="$waiting $app=$state"
             done
-            [[ $ready -eq 4 ]] && exit 0
+            [[ -z "$waiting" ]] && exit 0
+            (( i % 6 == 0 )) && echo "waiting:$waiting"
             sleep 10
           done
-          echo "Applications did not become healthy"
           exit 1
 
-      - name: Record cluster state
-        if: always()
+      - name: Test TLS through the ingress
         run: |
-          mkdir -p evidence
-          {
-            echo "kind cluster in GitHub Actions, run $GITHUB_RUN_ID, commit $GITHUB_SHA"
-            kubectl -n argocd get applications
-            kubectl get pods -A
-            kubectl -n svc-hello get deploy,svc,hpa,pdb
-          } | tee evidence/cluster-state.txt
-          kubectl -n argocd get applications -o jsonpath='{range .items[*]}{.metadata.name}{": "}{.status.conditions}{" "}{.status.operationState.message}{"\n"}{end}'
-
-      - uses: actions/setup-python@v7
-        if: always()
-        with:
-          python-version: "3.13"
-
-      - name: Screenshot Argo CD
-        if: always()
-        run: |
-          pip install -q playwright
-          playwright install --with-deps chromium
-          kubectl -n argocd port-forward svc/argocd-server 8080:443 >/dev/null &
+          kubectl -n cert-manager get secret platform-ca -o jsonpath='{.data.ca\.crt}' | base64 -d > ca.crt
+          kubectl -n traefik port-forward svc/traefik 8443:443 >/dev/null &
           sleep 5
-          ARGOCD_PASSWORD=$(kubectl -n argocd get secret argocd-initial-admin-secret \
-            -o jsonpath='{.data.password}' | base64 -d)
-          echo "::add-mask::$ARGOCD_PASSWORD"
-          ARGOCD_PASSWORD="$ARGOCD_PASSWORD" python .github/scripts/screenshot.py
+          curl --fail --retry 10 --retry-all-errors --cacert ca.crt \
+            --resolve hello.platform.internal:8443:127.0.0.1 https://hello.platform.internal:8443/ | tee response.txt
+          grep -q "hello from the platform" response.txt
 
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: evidence
-          path: evidence/
+      - name: Test the external secret
+        run: |
+          kubectl -n svc-hello wait externalsecret/hello --for=condition=Ready --timeout=120s
+          test "$(kubectl -n svc-hello get secret hello -o jsonpath='{.data.API_TOKEN}' | base64 -d)" = "not-a-real-secret"
+
+      - name: Test that admission policies reject bad pods
+        run: |
+          pod() {
+            cat <<POD
+          apiVersion: v1
+          kind: Pod
+          metadata: {name: $1, namespace: svc-hello}
+          spec:
+            securityContext: {runAsNonRoot: true, runAsUser: 101}
+            containers:
+              - name: app
+                image: $2
+                resources: {limits: {memory: 64Mi}}
+                securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true}
+          POD
+          }
+          expect_denied() {
+            if out=$(pod "$1" "$2" | kubectl apply --dry-run=server -f - 2>&1); then
+              echo "NOT rejected: $2"; exit 1
+            fi
+            echo "$out"
+            grep -q "$3" <<<"$out"
+          }
+          expect_denied outside nginxinc/nginx-unprivileged:1.29-alpine "images must come from"
+          expect_denied unsigned ghcr.io/priyanka-sre/hello:unsigned "tenant-signed-images"
+          pod signed ghcr.io/priyanka-sre/hello:1.0.0 | kubectl apply --dry-run=server -f -
+
+      - name: Test that the SLO alert fires during an outage
+        run: |
+          kubectl -n monitoring port-forward svc/monitoring-kube-prometheus-prometheus 9090 >/dev/null &
+          traffic() { curl -sk -o /dev/null --resolve hello.platform.internal:8443:127.0.0.1 https://hello.platform.internal:8443/ || true; }
+          for i in $(seq 90); do traffic; sleep 1; done
+          # Stop Argo CD from restoring the replicas, then take the service down.
+          kubectl -n argocd scale statefulset argocd-application-controller --replicas=0
+          kubectl -n svc-hello delete hpa hello
+          kubectl -n svc-hello scale deploy hello --replicas=0
+          for i in $(seq 420); do
+            traffic
+            if (( i % 15 == 0 )); then
+              state=$(curl -s localhost:9090/api/v1/alerts | jq -r '.data.alerts[] | select(.labels.alertname=="ErrorBudgetFastBurn") | .state')
+              echo "after ${i}s: ${state:-inactive}"
+              [[ "$state" == "firing" ]] && exit 0
+            fi
+            sleep 1
+          done
+          curl -sG localhost:9090/api/v1/query --data-urlencode 'query=traefik_service_requests_total{service=~".*hello.*"}'
+          exit 1
+
+      - name: Diagnostics
+        if: failure()
+        run: |
+          kubectl -n argocd get applications
+          kubectl -n argocd get applications -o jsonpath='{range .items[*]}{.metadata.name}{": "}{.status.conditions}{" "}{.status.operationState.message}{"\n"}{end}'
+          kubectl get pods -A
+          kubectl get validatingpolicies,imagevalidatingpolicies,clustersecretstores,clusterissuers -A -o yaml | tail -150
+          kubectl -n kyverno logs deploy/kyverno-admission-controller --tail=40

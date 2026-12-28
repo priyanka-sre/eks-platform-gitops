@@ -1,0 +1,6 @@
+repoURL: https://github.com/priyanka-sre/eks-platform-gitops.git
+revision: main
+# true only for the CI test on kind.
+kind: false
+# Git ref whose image build is trusted.
+signerRef: refs/heads/main

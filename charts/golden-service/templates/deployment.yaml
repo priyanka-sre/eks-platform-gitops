@@ -33,6 +33,11 @@ spec:
           ports:
             - name: http
               containerPort: {{ .Values.port }}
+          {{- if .Values.secrets }}
+          envFrom:
+            - secretRef:
+                name: {{ .Release.Name }}
+          {{- end }}
           readinessProbe:
             httpGet:
               path: {{ .Values.healthPath }}

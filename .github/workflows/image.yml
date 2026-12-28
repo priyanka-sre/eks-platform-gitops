@@ -1,0 +1,37 @@
+# Builds the sample image and signs it with the workflow's own identity (keyless cosign).
+name: image
+
+on:
+  workflow_call:
+  push:
+    branches: [main]
+    paths: [images/**, .github/workflows/image.yml]
+  workflow_dispatch:
+
+jobs:
+  build-and-sign:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    env:
+      IMAGE: ghcr.io/priyanka-sre/hello
+    steps:
+      - uses: actions/checkout@v7
+      - uses: sigstore/cosign-installer@v4.1.2
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build, push and sign
+        run: |
+          label=org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY
+          docker build --label "$label" -t "$IMAGE:1.0.0" images/hello
+          docker push "$IMAGE:1.0.0"
+          digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:1.0.0")
+          cosign sign --yes "$digest"
+          # A different, unsigned image for the test that expects a rejection.
+          docker build --label "$label" --label unsigned=true -t "$IMAGE:unsigned" images/hello
+          docker push "$IMAGE:unsigned"

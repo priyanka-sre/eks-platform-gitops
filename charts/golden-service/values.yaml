@@ -22,3 +22,17 @@ autoscaling:
 metrics:
   enabled: false
   path: /metrics
+
+# HTTPS through Traefik with a certificate from cert-manager.
+ingress:
+  enabled: false
+  host: ""
+  issuer: platform-ca
+
+# Availability objective measured from Traefik request metrics.
+slo:
+  enabled: false
+  objective: 99.9
+
+# Keys read from the secret named platform-dev/<service> in the secret store.
+secrets: []

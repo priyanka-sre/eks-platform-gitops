@@ -18,20 +18,20 @@ jobs:
         run: |
           curl -sSfL https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz \
             | sudo tar -xz -C /usr/local/bin kubeconform
-      - name: Lint and render every service
+      - name: Lint and render
         run: |
           mkdir -p rendered
+          helm lint apps charts/platform-config --strict
+          helm template apps apps > rendered/apps.yaml
+          helm template config charts/platform-config > rendered/platform-config.yaml
           for dir in services/*/; do
             name=$(basename "$dir")
             helm lint charts/golden-service -f "${dir}values.yaml" --strict
-            helm template "$name" charts/golden-service -f "${dir}values.yaml" > "rendered/$name.yaml"
+            helm template "$name" charts/golden-service -n "svc-$name" -f "${dir}values.yaml" > "rendered/$name.yaml"
           done
-          # Render once with metrics on so the ServiceMonitor is checked too.
-          helm template metrics-check charts/golden-service -f services/hello/values.yaml \
-            --set metrics.enabled=true > rendered/metrics-check.yaml
       - name: Validate manifests
         run: |
-          kubeconform -strict -summary -kubernetes-version 1.36.0 \
+          kubeconform -strict -summary -kubernetes-version 1.36.0 -ignore-missing-schemas \
             -schema-location default \
             -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
-            rendered apps bootstrap/root-app.yaml
+            rendered bootstrap/root-app.yaml

@@ -1,0 +1,4 @@
+apiVersion: v2
+name: platform-config
+description: Certificate issuers, secret store and admission policies
+version: 0.1.0

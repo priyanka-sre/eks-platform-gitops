@@ -1,0 +1,5 @@
+kind: false
+signerRef: refs/heads/main
+region: eu-west-1
+registry: ghcr.io/priyanka-sre/
+repository: priyanka-sre/eks-platform-gitops

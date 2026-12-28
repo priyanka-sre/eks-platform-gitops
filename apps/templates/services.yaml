@@ -9,29 +9,28 @@ spec:
   goTemplateOptions: ["missingkey=error"]
   generators:
     - git:
-        repoURL: https://github.com/priyanka-sre/eks-platform-gitops.git
-        revision: main
+        repoURL: {{ .Values.repoURL }}
+        revision: {{ .Values.revision }}
         directories:
           - path: services/*
   template:
     metadata:
-      name: "{{.path.basename}}"
+      name: '{{ "{{.path.basename}}" }}'
     spec:
       project: services
       source:
-        repoURL: https://github.com/priyanka-sre/eks-platform-gitops.git
-        targetRevision: main
+        repoURL: {{ .Values.repoURL }}
+        targetRevision: {{ .Values.revision }}
         path: charts/golden-service
         helm:
-          releaseName: "{{.path.basename}}"
+          releaseName: '{{ "{{.path.basename}}" }}'
           valueFiles:
-            - "../../{{.path.path}}/values.yaml"
+            - '../../{{ "{{.path.path}}" }}/values.yaml'
       destination:
         server: https://kubernetes.default.svc
-        namespace: "svc-{{.path.basename}}"
+        namespace: 'svc-{{ "{{.path.basename}}" }}'
       syncPolicy:
-        automated:
-          prune: true
-          selfHeal: true
-        syncOptions:
-          - CreateNamespace=true
+        {{- include "apps.syncPolicy" . | nindent 8 }}
+        managedNamespaceMetadata:
+          labels:
+            platform/tenant: "true"
