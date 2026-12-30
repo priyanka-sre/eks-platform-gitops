@@ -119,5 +119,6 @@ jobs:
           kubectl -n argocd get applications
           kubectl -n argocd get applications -o jsonpath='{range .items[*]}{.metadata.name}{": "}{.status.conditions}{" "}{.status.operationState.message}{"\n"}{end}'
           kubectl get pods -A
+          kubectl -n svc-hello describe externalsecret,pods | grep -iE -A8 "^Events|Conditions|Message"
           kubectl get validatingpolicies,imagevalidatingpolicies,clustersecretstores,clusterissuers -A -o yaml | tail -150
           kubectl -n kyverno logs deploy/kyverno-admission-controller --tail=40
