@@ -34,5 +34,6 @@ slo:
   enabled: false
   objective: 99.9
 
-# Keys read from the secret named platform-dev/<service> in the secret store.
+# Keys read from the secret named <secretPrefix>/<service> in the secret store.
+secretPrefix: platform-dev
 secrets: []

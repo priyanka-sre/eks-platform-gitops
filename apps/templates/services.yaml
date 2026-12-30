@@ -26,6 +26,9 @@ spec:
           releaseName: '{{ "{{.path.basename}}" }}'
           valueFiles:
             - '../../{{ "{{.path.path}}" }}/values.yaml'
+          parameters:
+            - name: secretPrefix
+              value: {{ .Values.environment }}
       destination:
         server: https://kubernetes.default.svc
         namespace: 'svc-{{ "{{.path.basename}}" }}'

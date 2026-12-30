@@ -1,5 +1,12 @@
 repoURL: https://github.com/priyanka-sre/eks-platform-gitops.git
 revision: main
+# Match the Terraform environment: platform-dev or platform-staging.
+environment: platform-dev
+# Set to install Cluster Autoscaler (needs the EKS cluster from Terraform).
+clusterName: ""
+region: eu-west-1
+# Set to a Route 53 domain to install ExternalDNS.
+domain: ""
 # true only for the CI test on kind.
 kind: false
 # Git ref whose image build is trusted.

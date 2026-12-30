@@ -15,6 +15,8 @@ spec:
     - https://charts.external-secrets.io
     - https://traefik.github.io/charts
     - https://kyverno.github.io/kyverno/
+    - https://kubernetes.github.io/autoscaler
+    - https://kubernetes-sigs.github.io/external-dns/
   destinations:
     - server: https://kubernetes.default.svc
       namespace: "*"

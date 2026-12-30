@@ -1,5 +1,8 @@
 {{- $metricsServer := dict }}
 {{- $traefik := dict "metrics" (dict "prometheus" (dict "addRoutersLabels" true "service" (dict "enabled" true) "serviceMonitor" (dict "enabled" true "honorLabels" true))) }}
+{{- if .Values.domain }}
+{{- $_ := set $traefik "providers" (dict "kubernetesIngress" (dict "publishedService" (dict "enabled" true))) }}
+{{- end }}
 {{- if .Values.kind }}
 {{- /* kind has self-signed kubelet certificates and no load balancer. */}}
 {{- $metricsServer = dict "args" (list "--kubelet-insecure-tls") }}
@@ -17,6 +20,14 @@
   (dict "name" "external-secrets" "ns" "external-secrets" "repo" "https://charts.external-secrets.io" "chart" "external-secrets" "version" "2.15.0" "values" (dict))
   (dict "name" "traefik" "ns" "traefik" "repo" "https://traefik.github.io/charts" "chart" "traefik" "version" "43.4.0" "values" $traefik)
   (dict "name" "kyverno" "ns" "kyverno" "repo" "https://kyverno.github.io/kyverno/" "chart" "kyverno" "version" "3.9.2" "values" (dict)) }}
+{{- if and .Values.clusterName (not .Values.kind) }}
+{{- $values := dict "autoDiscovery" (dict "clusterName" .Values.clusterName) "awsRegion" .Values.region "image" (dict "tag" "v1.36.2") "rbac" (dict "serviceAccount" (dict "name" "cluster-autoscaler")) }}
+{{- $addons = append $addons (dict "name" "cluster-autoscaler" "ns" "kube-system" "repo" "https://kubernetes.github.io/autoscaler" "chart" "cluster-autoscaler" "version" "9.61.0" "values" $values) }}
+{{- end }}
+{{- if and .Values.domain (not .Values.kind) }}
+{{- $values := dict "provider" (dict "name" "aws") "serviceAccount" (dict "name" "external-dns") "sources" (list "ingress") "domainFilters" (list .Values.domain) "txtOwnerId" .Values.environment "policy" "upsert-only" }}
+{{- $addons = append $addons (dict "name" "external-dns" "ns" "external-dns" "repo" "https://kubernetes-sigs.github.io/external-dns/" "chart" "external-dns" "version" "1.24.0" "values" $values) }}
+{{- end }}
 {{- range $addons }}
 ---
 apiVersion: argoproj.io/v1alpha1
