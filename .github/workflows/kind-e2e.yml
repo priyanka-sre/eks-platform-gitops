@@ -100,7 +100,7 @@ jobs:
           # The alert rules depend on this series and label, so check them first.
           sleep 45
           curl -sG localhost:9090/api/v1/query \
-            --data-urlencode 'query=traefik_service_requests_total{service=~"svc-hello-hello-.*"}' \
+            --data-urlencode 'query=traefik_router_requests_total{service=~"svc-hello-hello-.*"}' \
             | tee /dev/stderr | jq -e '.data.result | length > 0'
           # Stop Argo CD from restoring the replicas, then take the service down.
           kubectl -n argocd scale statefulset argocd-application-controller --replicas=0
@@ -115,7 +115,7 @@ jobs:
             fi
             sleep 1
           done
-          curl -sG localhost:9090/api/v1/query --data-urlencode 'query=traefik_service_requests_total{service=~".*hello.*"}'
+          curl -sG localhost:9090/api/v1/query --data-urlencode 'query=traefik_router_requests_total'
           exit 1
 
       - name: Diagnostics
