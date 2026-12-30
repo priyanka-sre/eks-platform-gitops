@@ -97,6 +97,11 @@ jobs:
           kubectl -n monitoring port-forward svc/monitoring-kube-prometheus-prometheus 9090 >/dev/null &
           traffic() { curl -sk -o /dev/null --resolve hello.platform.internal:8443:127.0.0.1 https://hello.platform.internal:8443/ || true; }
           for i in $(seq 90); do traffic; sleep 1; done
+          # The alert rules depend on this series and label, so check them first.
+          sleep 45
+          curl -sG localhost:9090/api/v1/query \
+            --data-urlencode 'query=traefik_service_requests_total{service=~"svc-hello-hello-.*"}' \
+            | tee /dev/stderr | jq -e '.data.result | length > 0'
           # Stop Argo CD from restoring the replicas, then take the service down.
           kubectl -n argocd scale statefulset argocd-application-controller --replicas=0
           kubectl -n svc-hello delete hpa hello

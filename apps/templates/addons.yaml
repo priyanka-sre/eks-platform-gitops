@@ -1,5 +1,5 @@
 {{- $metricsServer := dict }}
-{{- $traefik := dict "metrics" (dict "prometheus" (dict "service" (dict "enabled" true) "serviceMonitor" (dict "enabled" true))) }}
+{{- $traefik := dict "metrics" (dict "prometheus" (dict "service" (dict "enabled" true) "serviceMonitor" (dict "enabled" true "honorLabels" true))) }}
 {{- if .Values.kind }}
 {{- /* kind has self-signed kubelet certificates and no load balancer. */}}
 {{- $metricsServer = dict "args" (list "--kubelet-insecure-tls") }}
